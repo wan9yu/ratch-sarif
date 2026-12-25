@@ -286,3 +286,14 @@ def cli_should_report_version_when_asked():
         code = 0
 
     assert code == 0
+
+
+def cli_should_exit_two_when_input_is_not_utf8(tmp_path, capsys):
+    input_path = tmp_path / "bad.json"
+    input_path.write_bytes(b"\xff\xfe\x00")
+
+    code = main([str(input_path)])
+    captured = capsys.readouterr()
+
+    assert code == 2
+    assert "ratch-sarif:" in captured.err

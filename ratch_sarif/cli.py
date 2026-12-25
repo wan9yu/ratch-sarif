@@ -39,7 +39,7 @@ def main(argv=None):
         )
         if args.output:
             pathlib.Path(args.output).write_text(rendered, encoding="utf-8")
-    except (OSError, ReportError) as exc:
+    except (OSError, ReportError, UnicodeDecodeError) as exc:
         print(f"ratch-sarif: {exc}", file=sys.stderr)
         return 2
     if not args.output:
