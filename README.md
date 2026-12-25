@@ -12,6 +12,12 @@ contract: https://github.com/wan9yu/ratch/blob/main/CONTRACT.md) to:
 The converter is read-only: it parses JSON, never imports ratch, and never
 executes manifests.
 
+Published as `ratch-sarif` 0.1.0 on PyPI and GitHub Releases (Apache-2.0,
+Python >=3.12, zero runtime dependencies); listed in ratch's adopters
+registry as a maintainer report-consuming tool. Contract:
+https://github.com/wan9yu/ratch/blob/main/CONTRACT.md and schema:
+https://github.com/wan9yu/ratch/blob/main/schema/report-v1.json.
+
 ## Install and use
 
 ```bash
