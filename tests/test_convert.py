@@ -59,7 +59,8 @@ def sarif_should_emit_sorted_rules_and_findings_when_report_has_gate_results():
     assert location["artifactLocation"]["uri"] == "a.py"
     assert location["region"]["startLine"] == 2
     assert run["results"][0]["properties"]["ratch"]["count"] == 1
-    assert run["invocations"][0]["executionSuccessful"] is False
+    assert run["invocations"][0]["executionSuccessful"] is True
+    assert run["invocations"][0]["exitCode"] == "1"
     assert run["invocations"][0]["properties"]["exit_code"] == 1
 
 
@@ -67,16 +68,21 @@ def sarif_should_use_logical_locations_when_paths_are_pseudo_locators():
     report = _report([
         _entry("gate", findings=[
             _finding("gate", "<commit>", "deadbeef:Co-Authored-By:"),
-            _finding("gate", "hook-check", "owner-locator"),
+            _finding("gate", "gate", "owner-locator"),
+            _finding("gate", "Makefile", "real-root-file", line=1),
         ]),
     ])
 
     results = _sarif(report)["runs"][0]["results"]
+    by_anchor = {
+        r["properties"]["ratch"]["anchor"]: r["locations"][0]
+        for r in results
+    }
 
-    for result in results:
-        location = result["locations"][0]
-        assert "physicalLocation" not in location
-        assert "logicalLocations" in location
+    assert "physicalLocation" not in by_anchor["deadbeef:Co-Authored-By:"]
+    assert "logicalLocations" in by_anchor["deadbeef:Co-Authored-By:"]
+    assert "physicalLocation" not in by_anchor["owner-locator"]
+    assert by_anchor["real-root-file"]["physicalLocation"]["artifactLocation"]["uri"] == "Makefile"
 
 
 def sarif_should_keep_identity_fingerprints_when_line_changes():
@@ -225,3 +231,58 @@ def cli_should_exit_two_when_input_is_invalid(tmp_path, capsys):
 
     assert code == 2
     assert "ratch-sarif:" in captured.err
+
+
+def sarif_should_handle_measured_additive_fields_and_meta_kind_when_present():
+    report = _report([
+        _entry("meta", kind="meta", state="PASS", measured={
+            "value": 3, "state": "MEASURED", "source": "x",
+            "measured_at": None, "threshold": 5,
+        }),
+    ])
+    report["additive"] = {"ok": True}
+    report["entries"][0]["additive_entry"] = 1
+
+    doc = _sarif(report)
+
+    assert doc["runs"][0]["results"] == []
+    assert doc["runs"][0]["tool"]["driver"]["rules"][0]["id"] == "meta"
+
+
+def sarif_should_omit_region_when_line_is_null_and_quote_uri_when_path_has_space():
+    report = _report([
+        _entry("gate", kind="meta", findings=[
+            _finding("gate", "docs/my file.md", "a", line=None),
+        ]),
+    ])
+
+    location = _sarif(report)["runs"][0]["results"][0]["locations"][0]
+
+    physical = location["physicalLocation"]
+    assert physical["artifactLocation"]["uri"] == "docs/my%20file.md"
+    assert "region" not in physical
+
+
+def cli_should_exit_two_when_output_path_is_unwritable(tmp_path, capsys):
+    input_path = tmp_path / "report.json"
+    input_path.write_text(json.dumps(_report([
+        _entry("gate", findings=[_finding()]),
+    ])), encoding="utf-8")
+    output_path = tmp_path / "missing-dir" / "out.sarif"
+
+    code = main([str(input_path), "-o", str(output_path)])
+    captured = capsys.readouterr()
+
+    assert code == 2
+    assert "ratch-sarif:" in captured.err
+
+
+def cli_should_report_version_when_asked():
+    try:
+        main(["--version"])
+    except SystemExit as exc:
+        code = exc.code
+    else:
+        code = 0
+
+    assert code == 0

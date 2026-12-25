@@ -6,6 +6,7 @@ unknown schema_version values and unknown states.
 """
 import hashlib
 import json
+import urllib.parse
 
 STATES = {"PASS", "FAIL", "VACUOUS", "NOT_APPLICABLE", "ERROR"}
 KINDS = {"gate", "eye", "meta"}
@@ -34,9 +35,12 @@ def _is_int(value, minimum=None):
 
 def validate_report(data):
     _require(isinstance(data, dict), "report must be a JSON object")
+    version = data.get("schema_version")
     _require(
-        data.get("schema_version") == 1,
-        f"unsupported schema_version: {data.get('schema_version')!r}",
+        isinstance(version, int)
+        and not isinstance(version, bool)
+        and version == 1,
+        f"unsupported schema_version: {version!r}",
     )
     if "error" in data:
         raise ReportError(f"report is an error document: {data['error']}")
@@ -113,10 +117,10 @@ def load_report(text):
     return validate_report(data)
 
 
-def _is_pseudo(path):
+def _is_pseudo(path, labels=()):
     if path.startswith("<"):
         return True
-    return "/" not in path and "." not in path
+    return path in labels
 
 
 def _fingerprint(label, rule_id, path, anchor):
@@ -124,10 +128,11 @@ def _fingerprint(label, rule_id, path, anchor):
     return hashlib.sha256(payload).hexdigest()
 
 
-def _finding_location(path, line):
-    if _is_pseudo(path):
+def _finding_location(path, line, labels=()):
+    if _is_pseudo(path, labels):
         return {"logicalLocations": [{"name": path, "kind": "resource"}]}
-    physical = {"artifactLocation": {"uri": path}}
+    uri = urllib.parse.quote(path, safe="/:@")
+    physical = {"artifactLocation": {"uri": uri}}
     if line is not None:
         physical["region"] = {"startLine": line}
     return {"physicalLocation": physical}
@@ -159,7 +164,7 @@ def _synthetic_result(entry):
         "level": level,
         "message": {"text": message},
         "locations": [
-            {"logicalLocations": [{"name": entry["label"], "kind": "check"}]}
+            {"logicalLocations": [{"name": entry["label"]}]}
         ],
         "partialFingerprints": {IDENTITY_KEY: digest},
         "properties": {
@@ -176,6 +181,7 @@ def _synthetic_result(entry):
 
 def results(report):
     out = []
+    labels = {entry["label"] for entry in report["entries"]}
     for entry in report["entries"]:
         state = entry["state"]
         kind = entry["kind"]
@@ -192,7 +198,9 @@ def results(report):
                     "level": _entry_level(entry),
                     "message": {"text": message},
                     "locations": [
-                        _finding_location(finding["path"], finding["line"])
+                        _finding_location(
+                            finding["path"], finding["line"], labels,
+                        )
                     ],
                     "partialFingerprints": {
                         IDENTITY_KEY: _fingerprint(
@@ -262,7 +270,8 @@ def to_sarif(report):
             },
             "automationDetails": {"id": "ratch"},
             "invocations": [{
-                "executionSuccessful": report["exit_code"] == 0,
+                "executionSuccessful": report["exit_code"] in (0, 1, 2),
+                "exitCode": str(report["exit_code"]),
                 "properties": {
                     "exit_code": report["exit_code"],
                     "view": report["view"],
@@ -289,6 +298,7 @@ def _escape_prop(text):
 
 def to_github(report):
     validate_report(report)
+    labels = {entry["label"] for entry in report["entries"]}
     lines = []
     for result in results(report):
         ratch = result["properties"]["ratch"]
@@ -298,7 +308,7 @@ def to_github(report):
         props = []
         path = ratch.get("path")
         line = ratch.get("line")
-        if path and not _is_pseudo(path):
+        if path and not _is_pseudo(path, labels):
             props.append(f"file={_escape_prop(path)}")
             if line is not None:
                 props.append(f"line={line}")

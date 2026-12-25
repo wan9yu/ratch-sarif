@@ -68,7 +68,7 @@ steps:
       ratch-sarif ratch-report.json -o ratch.sarif
       ratch-sarif ratch-report.json --format github
   - name: Upload SARIF
-    if: always() && hashFiles('ratch.sarif') != '' && github.event.pull_request.head.repo.full_name == github.repository
+    if: always() && hashFiles('ratch.sarif') != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     uses: github/codeql-action/upload-sarif@<pinned-sha>
     with:
       sarif_file: ratch.sarif

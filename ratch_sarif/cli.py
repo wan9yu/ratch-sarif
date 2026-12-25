@@ -37,12 +37,12 @@ def main(argv=None):
             to_sarif(report) if args.format == "sarif"
             else to_github(report)
         )
+        if args.output:
+            pathlib.Path(args.output).write_text(rendered, encoding="utf-8")
     except (OSError, ReportError) as exc:
         print(f"ratch-sarif: {exc}", file=sys.stderr)
         return 2
-    if args.output:
-        pathlib.Path(args.output).write_text(rendered, encoding="utf-8")
-    else:
+    if not args.output:
         sys.stdout.write(rendered)
     return 0
 
