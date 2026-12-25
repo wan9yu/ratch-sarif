@@ -1,0 +1,23 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ratch-sarif"
+version = "0.1.0"
+description = "Convert ratch JSON reports to SARIF 2.1.0 and GitHub workflow-command annotations"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Apache-2.0" }
+authors = [{ name = "Wangyu" }]
+dependencies = []
+
+[project.scripts]
+ratch-sarif = "ratch_sarif.cli:main"
+
+[tool.setuptools]
+packages = ["ratch_sarif"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_functions = ["*_should_*"]
